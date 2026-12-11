@@ -2,9 +2,9 @@
 @using BetterBudgetWeb.Data
 @using BetterBudgetWeb.Repo
 @using BetterBudgetWeb.Runner
-@using System.Globalization;
-@using CrispyCode.BlazorSankey;
-@using CrispyCode.BlazorSankey.Model;
+@using System.Globalization
+@using CrispyCode.BlazorSankey
+@using CrispyCode.BlazorSankey.Model
 @inject HttpClient Http
 @inject IJSRuntime JSRuntime
 
@@ -13,63 +13,234 @@
 <PageTitle>Sankey Chart</PageTitle>
 
 <div class="flex-c" style="overflow-y:auto;align-items:center">
-    @* <div id="sankey_basic" style="width: 95%; height:fit-content;min-height: 75vh;background-color:@Constants.ColorScheme["ComponentBackground"];border-radius:10px;
-                                overflow-x:clip;overflow-y:auto;padding:1em;margin: 1em 0 1em 0;"></div> *@
-    <div class="flex-r">
-        <div class="flex-c">
-            @if (ShowingYear)
+
+    @* Main view selector *@
+    <div class="flex-r" style="padding:.5em">
+        <span class="@Constants.Options(ShowingBalanceHistory, "sel-span", "unsel-span")" @onclick=ToggleBalanceHistory>Account Balance</span>
+        <span class="@Constants.Options(ShowingExpenseHistory, "sel-span", "unsel-span")" @onclick=ToggleBalanceHistory>Expenses</span>
+    </div>
+
+    @if (ShowingBalanceHistory)
+    {
+        @* ACCOUNT BALANCE HISTORY *@
+        <div class="flex-c" style="width:95%;max-width:1100px;gap:1em;padding:0 0 1em 0">
+
+            <div class="flex-r" style="align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1em">
+                <h3>Account Balance History</h3>
+
+                @if (Accounts.Count > 0)
+                {
+                    <select value="@SelectedBalanceId"
+                            @onchange="OnBalanceChanged"
+                            style="padding:.6em;border-radius:8px;color-scheme:light;max-width:100%">
+                        @foreach (var account in Accounts.OrderBy(a => a.Name))
+                        {
+                            <option value="@account.Id">@account.Name</option>
+                        }
+                    </select>
+                }
+            </div>
+
+            @if (SelectedBalance == null)
             {
-                <label>@(SelectedLevel + " for " + SelectedYear)</label>
+                <label style="color:red">No accounts available.</label>
             }
             else
             {
-                <button class="btn-grad" @onclick=DrawAllChartEnter>View All Year</button>
-                <input style="padding:.5em;color-scheme:dark" type="month" min=@(MinMonYear.ToString("yyyy-MM")) max=@(MaxMonYear.ToString("yyyy-MM")) @bind=@MonYear />
+                <div class="flex-r-100" style="justify-content:space-between;flex-wrap:wrap;gap:.75em">
+
+                    <div class="flex-c" style="align-items:center;padding:1em;border-radius:10px;
+                                         background-color:@Constants.ColorScheme["ComponentBackground"];
+                                         min-width:11em;border:1px silver solid">
+                        <span>Current @SelectedBalance.Name</span>
+                        <span style="font-size:1.5em;color:@SelectedBalance.HexColor">
+                            @Constants.Pretty(SelectedBalance.Value)
+                        </span>
+                    </div>
+
+                    <div class="flex-c" style="align-items:center;padding:1em;border-radius:10px;
+                                         background-color:@Constants.ColorScheme["ComponentBackground"];
+                                         min-width:11em;border:1px silver solid">
+                        <span>Change over displayed period</span>
+                        <span style="font-size:1.5em;color:@Constants.GoodOrBad((SelectedBalance.BalanceType == "Loan" ? -1 : 1) * BalanceChange)">
+                            @Constants.Pretty(BalanceChange)
+                        </span>
+                    </div>
+
+                </div>
+
+                @if (BalanceChartPoints.Count > 0)
+                {
+                    <div style="width:100%;padding:1em 0;
+                                                 background-color:@Constants.ColorScheme["ComponentBackground"];
+                                                 border-radius:12px;overflow-x:auto">
+
+                        <svg viewBox="0 0 900 340"
+                             style="width:100%;min-width:560px;height:auto;display:block"
+                             preserveAspectRatio="xMidYMid meet">
+
+                            @* Horizontal grid lines and Y-axis values *@
+                            @for (int i = 0; i <= 4; i++)
+                            {
+                                double y = 25 + i * 55;
+                                double axisValue = ChartAxisMax -
+                                (ChartAxisMax - ChartAxisMin) * i / 4.0;
+
+                                <line x1="85" y1="@y" x2="870" y2="@y"
+                                      stroke="currentColor"
+                                      stroke-opacity=".2"
+                                      stroke-dasharray="4,4" />
+
+                                <svg:text x="76" y="@(y + 4)"
+                                          fill="currentColor"
+                                          font-size="12"
+                                          text-anchor="end">
+                                    @Constants.Pretty(axisValue)
+                                </svg:text>
+                            }
+
+                            @* Balance line *@
+                            @if (BalanceChartPoints.Count > 1)
+                            {
+                                <polyline points="@BalancePolyline"
+                                          fill="none"
+                                          stroke="@SelectedBalance.HexColor"
+                                          stroke-width="4"
+                                          stroke-linecap="round"
+                                          stroke-linejoin="round" />
+                            }
+
+                            @* Monthly balance points *@
+                            @foreach (var point in BalanceChartPoints)
+                            {
+                                <circle cx="@point.X"
+                                        cy="@point.Y"
+                                        r="5"
+                                        class="balance-chart-dot"
+                                        fill="#32A852"
+                                        stroke="white"
+                                        stroke-width="2"
+                                        style="cursor: pointer;">
+                                    <title>@($"{point.Month:MMM yyyy}: {point.Value:C2}")</title>
+                                </circle>
+
+                                <svg:text x="@point.X"
+                                          y="315"
+                                          fill="currentColor"
+                                          font-size="12"
+                                          text-anchor="middle">
+                                    @point.Month
+                                </svg:text>
+                            }
+
+                        </svg>
+
+                        <div style="text-align:center;padding:.5em;color:gray">
+                            Month-end account balances
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <label>No historical balance information is available for this account.</label>
+                }
             }
         </div>
-        <div class="flex-r" style="margin:1em">
-            <button class="btn-grad" @onclick=@(() => DrawChartEnter(ShowingYear))>@(SelectedLevel == "All" && !ShowingYear ? "Enter" : "Reset")</button>
-        </div>
-    </div>
-    @if (Levels == null || Levels.Count == 0)
-    {
-        <br />
-        <label style="color:red">No values for this combination.</label>
     }
-    else
+    else if (ShowingExpenseHistory)
     {
-        <div class="flex-r-100" style="justify-content:space-between;flex-wrap:wrap;align-content:center">
-            <div class="flex-c" style="align-items:center;padding:0 1em;border-radius:10px;
-                                            background-color:@Constants.ColorScheme["ComponentBackground"];width:11em;border:1px silver solid;">
-                <span>Total Income</span>
-                <span style="padding:0;color:@Constants.ColorScheme["IncomeGood"]">@Constants.Pretty(TotalIn)</span>
+        @* ORIGINAL EXPENSE / SANKEY VIEW *@
+
+        @* <div id="sankey_basic" style="width: 95%; height:fit-content;min-height: 75vh;background-color:@Constants.ColorScheme["ComponentBackground"];border-radius:10px;
+                                    overflow-x:clip;overflow-y:auto;padding:1em;margin: 1em 0 1em 0;"></div> *@
+
+        <div class="flex-r">
+            <div class="flex-c">
+                @if (ShowingYear)
+                {
+                    <label>@(SelectedLevel + " for " + SelectedYear)</label>
+                }
+                else
+                {
+                    <button class="btn-grad" @onclick=DrawAllChartEnter>View All Year</button>
+                    <input style="padding:.5em;color-scheme:dark"
+                           type="month"
+                           min=@(MinMonYear.ToString("yyyy-MM"))
+                           max=@(MaxMonYear.ToString("yyyy-MM"))
+                           @bind=@MonYear />
+                }
             </div>
-            <div class="flex-c" style="align-items:center;padding:0 1em;border-radius:10px;
-                                        background-color:@Constants.ColorScheme["ComponentBackground"];width:11em;border:1px silver solid">
-                <span>Total Expenses</span>
-                <span style="padding:0;color:red">@Constants.Pretty(TotalOut)</span>
-            </div>
-            <div class="flex-c" style="align-items:center;padding:0 1em;border-radius:10px;
-                                        background-color:@Constants.ColorScheme["ComponentBackground"];width:11em;border:1px silver solid">
-                <span>Total Net</span>
-                <span style="padding:0;color:@Constants.GoodOrBad(TotalIn - TotalOut)">@Constants.Pretty(TotalIn - TotalOut)</span>
-            </div>
-            <div class="flex-c" style="align-items:center;padding:0 1em;border-radius:10px;
-                                        background-color:@Constants.ColorScheme["ComponentBackground"];width:11em;border:1px silver solid">
-                <span>Savings Rate</span>
-                <span style="padding:0;color:@Constants.GoodOrBad((TotalIn - TotalOut) / TotalIn)">@(Math.Round(TotalIn == 0 ? 0 : (TotalIn - TotalOut) / TotalIn * 100, 1) + "%")</span>
+
+            <div class="flex-r" style="margin:1em">
+                <button class="btn-grad"
+                        @onclick=@(() => DrawChartEnter(ShowingYear))>
+                    @(SelectedLevel == "All" && !ShowingYear ? "Enter" : "Reset")
+                </button>
             </div>
         </div>
 
-        @if (links.Count > 0)
+        @if (Levels == null || Levels.Count == 0)
         {
-            <div class="nobar" style="width:100%;padding:1em 0;overflow-x:auto">
-                <SankeyDiagram OnNodeClicked="NodeClicked" OnLinkClicked="LinkClicked" Width="@(Constants.Mobile ? "250vw" : "100%")" Height="@(Constants.Mobile? Constants.MobileApp ? "80vh" : "90vh" : "100vh")" Nodes=@nodes.Values.ToList() Links=@links />
-            </div>
+            <br />
+            <label style="color:red">No values for this combination.</label>
         }
         else
         {
-            <LoadingDots />
+            <div class="flex-r-100" style="justify-content:space-between;flex-wrap:wrap;align-content:center">
+
+                <div class="flex-c" style="align-items:center;padding:0 1em;border-radius:10px;
+                                    background-color:@Constants.ColorScheme["ComponentBackground"];
+                                    width:11em;border:1px silver solid;">
+                    <span>Total Income</span>
+                    <span style="padding:0;color:@Constants.ColorScheme["IncomeGood"]">
+                        @Constants.Pretty(TotalIn)
+                    </span>
+                </div>
+
+                <div class="flex-c" style="align-items:center;padding:0 1em;border-radius:10px;
+                                    background-color:@Constants.ColorScheme["ComponentBackground"];
+                                    width:11em;border:1px silver solid">
+                    <span>Total Expenses</span>
+                    <span style="padding:0;color:red">
+                        @Constants.Pretty(TotalOut)
+                    </span>
+                </div>
+
+                <div class="flex-c" style="align-items:center;padding:0 1em;border-radius:10px;
+                                    background-color:@Constants.ColorScheme["ComponentBackground"];
+                                    width:11em;border:1px silver solid">
+                    <span>Total Net</span>
+                    <span style="padding:0;color:@Constants.GoodOrBad(TotalIn - TotalOut)">
+                        @Constants.Pretty(TotalIn - TotalOut)
+                    </span>
+                </div>
+
+                <div class="flex-c" style="align-items:center;padding:0 1em;border-radius:10px;
+                                    background-color:@Constants.ColorScheme["ComponentBackground"];
+                                    width:11em;border:1px silver solid">
+                    <span>Savings Rate</span>
+                    <span style="padding:0;color:@Constants.GoodOrBad(TotalIn - TotalOut)">
+                        @(Math.Round(TotalIn == 0 ? 0 : (TotalIn - TotalOut) / TotalIn * 100, 1) + "%")
+                    </span>
+                </div>
+
+            </div>
+
+            @if (links.Count > 0)
+            {
+                <div class="nobar" style="width:100%;padding:1em 0;overflow-x:auto">
+                    <SankeyDiagram OnNodeClicked="NodeClicked"
+                                   OnLinkClicked="LinkClicked"
+                                   Width="@(Constants.Mobile ? "250vw" : "100%")"
+                                   Height="@(Constants.Mobile ? Constants.MobileApp ? "80vh" : "90vh" : "100vh")"
+                                   Nodes=@nodes.Values.ToList()
+                                   Links=@links />
+                </div>
+            }
+            else
+            {
+                <LoadingDots />
+            }
         }
     }
 </div>
@@ -84,12 +255,16 @@
 
     private Dictionary<string, Node> nodes = new Dictionary<string, Node>();
     private List<Link> links = new List<Link>();
+
     private string selectedYear;
     private string selectedMonth;
+
     private DateTime monYear = DateTime.Now;
     private DateTime MinMonYear;
     private DateTime MaxMonYear;
+
     private string selectedPerson;
+
     private string SelectedYear
     {
         get { return selectedYear; }
@@ -101,6 +276,7 @@
             selectedYear = value;
         }
     }
+
     private string SelectedMonth
     {
         get { return selectedMonth; }
@@ -112,6 +288,7 @@
             selectedMonth = value;
         }
     }
+
     private DateTime MonYear
     {
         get { return monYear; }
@@ -121,12 +298,11 @@
                 return;
 
             monYear = value;
-            List<Transaction> DesiredTransactions;
             selectedYear = monYear.Year.ToString();
             selectedMonth = monYear.ToString("MMMM");
-
         }
     }
+
     private string SelectedPerson
     {
         get { return selectedPerson; }
@@ -136,23 +312,122 @@
                 return;
 
             selectedPerson = value;
-
             DecideDesired();
         }
     }
+
     private string SelectedLevel { get; set; }
 
     private List<string> FoundMonths => GetMonths();
     private List<string> FoundYears => GetYears();
+
     private List<string> Levels = new List<string>();
     private List<CashFlow> CashFlows = new List<CashFlow>();
+
     private double TotalIn { get; set; }
     private double TotalOut { get; set; }
+
+    // ---------------------------------------------------------
+    // BALANCE HISTORY STATE
+    // ---------------------------------------------------------
+
+    private bool ShowingBalanceHistory { get; set; } = true;
+    private bool ShowingExpenseHistory { get; set; }
+
+    private List<Balance> Accounts = new();
+    private string SelectedBalanceId { get; set; }
+
+    private Balance SelectedBalance =>
+        Accounts.FirstOrDefault(a => a.Id == SelectedBalanceId);
+
+    private List<BalanceChartPoint> BalanceChartPoints = new();
+
+    private double BalanceChange =>
+        BalanceChartPoints.Count > 1
+            ? BalanceChartPoints[^1].Value - BalanceChartPoints[0].Value
+            : 0;
+
+    private double ChartAxisMin
+    {
+        get
+        {
+            if (BalanceChartPoints.Count == 0)
+                return 0;
+
+            double min = BalanceChartPoints.Min(p => p.Value);
+            double max = BalanceChartPoints.Max(p => p.Value);
+
+            double padding = Math.Max(
+                (max - min) * .15,
+                Math.Max(Math.Abs(max) * .02, 1));
+
+            return min - padding;
+        }
+    }
+
+    private double ChartAxisMax
+    {
+        get
+        {
+            if (BalanceChartPoints.Count == 0)
+                return 100;
+
+            double min = BalanceChartPoints.Min(p => p.Value);
+            double max = BalanceChartPoints.Max(p => p.Value);
+
+            double padding = Math.Max(
+                (max - min) * .15,
+                Math.Max(Math.Abs(max) * .02, 1));
+
+            return max + padding;
+        }
+    }
+
+    private string BalancePolyline =>
+        string.Join(" ", BalanceChartPoints.Select(p =>
+            $"{p.X.ToString(CultureInfo.InvariantCulture)},{p.Y.ToString(CultureInfo.InvariantCulture)}"));
+
+    private class BalanceChartPoint
+    {
+        public string Month { get; set; }
+        public DateTime Date { get; set; }
+        public double Value { get; set; }
+        public double X { get; set; }
+        public double Y { get; set; }
+    }
+
+    private void OnBalanceChanged(ChangeEventArgs e)
+    {
+        SelectedBalanceId = e.Value?.ToString();
+        RebuildBalanceChart();
+    }
+
+    // ---------------------------------------------------------
+    // INITIALIZATION
+    // ---------------------------------------------------------
 
     protected override async Task OnInitializedAsync()
     {
         Constants.CurPage = "Chart";
+
         Constants.Transactions = await TransactionRepo.GetTransactionsAsync("ALL");
+        // Constants.Transactions = await TransactionRepo.GetTransactionsAsync("ALL");
+
+        // Load the accounts used by the balance history chart.
+        Accounts = Constants.Balances;
+        SelectedBalanceId = Accounts.FirstOrDefault()?.Id;
+
+        RebuildBalanceChart();
+
+        if (Constants.Transactions == null || Constants.Transactions.Count == 0)
+        {
+            SelectedMonth = DateTime.Now.ToString("MMMM");
+            SelectedYear = DateTime.Now.Year.ToString();
+            SelectedLevel = "All";
+            Levels = new List<string>();
+            return;
+        }
+
         DateTime latestDate = Constants.Transactions.Max(t => t.DateOfTransaction);
 
         MaxMonYear = latestDate;
@@ -161,29 +436,225 @@
         if (FoundYears.Count > 0)
         {
             SelectedYear = FoundYears.LastOrDefault();
-            MinMonYear = new DateTime(int.Parse(SelectedYear), Constants.TheMonthsFromString[FoundMonths[0]], 1);
+
+            MinMonYear = new DateTime(
+                int.Parse(SelectedYear),
+                Constants.TheMonthsFromString[FoundMonths[0]], 1);
         }
 
         SelectedMonth = latestDate.ToString("MMMM");
         SelectedYear = latestDate.Year.ToString();
         SelectedLevel = "All";
+
         DecideDesired();
         DrawChart();
     }
 
+    // ---------------------------------------------------------
+    // BALANCE HISTORY CALCULATION
+    // ---------------------------------------------------------
+
+    private void RebuildBalanceChart()
+    {
+        BalanceChartPoints = BuildBalanceChart();
+        StateHasChanged();
+    }
+
+    private List<BalanceChartPoint> BuildBalanceChart()
+    {
+        var result = new List<BalanceChartPoint>();
+
+        Balance account = SelectedBalance;
+
+        if (account == null || Constants.Transactions == null)
+            return result;
+
+        // The current known balance is valid as of DateUpdated.
+        DateTime asOfDate = DateTime.Now;
+        var t = Constants.Transactions;
+
+        // Only transactions involving this account and dated no later
+        // than the current balance's update date are relevant.
+        var accountTransactions = Constants.Transactions
+            .Where(t =>
+                t.DateOfTransaction <= asOfDate &&
+                (
+                    t.PaidWithPerson1 == account.Name ||
+                    t.PaidWithPerson2 == account.Name ||
+                    t.PaidOffPerson1 == account.Name ||
+                    t.PaidOffPerson2 == account.Name
+                ))
+            .OrderByDescending(t => t.DateOfTransaction)
+            .ToList();
+
+        DateTime currentMonth = new DateTime(
+            asOfDate.Year, asOfDate.Month, 1);
+
+        // If there are no transactions, only the current balance
+        // can be displayed reliably.
+        if (accountTransactions.Count == 0)
+        {
+            result.Add(new BalanceChartPoint
+            {
+                Date = asOfDate,
+                Month = currentMonth.ToString("MMM yy", CultureInfo.InvariantCulture),
+                Value = account.Value
+            });
+
+            PositionBalancePoints(result);
+            return result;
+        }
+
+        DateTime oldestTransactionDate =
+            accountTransactions.Min(t => t.DateOfTransaction);
+
+        DateTime oldestTransactionMonth = new DateTime(
+            oldestTransactionDate.Year,
+            oldestTransactionDate.Month, 1);
+
+        // Maximum 12 months, including the current month.
+        DateTime twelveMonthStart = currentMonth.AddMonths(-11);
+
+        // Do not show months before the available transaction history.
+        DateTime startMonth = oldestTransactionMonth > twelveMonthStart
+            ? oldestTransactionMonth
+            : twelveMonthStart;
+
+        double runningBalance = account.Value;
+
+        DateTime upperBound = asOfDate;
+
+        // Walk backward month by month.
+        for (DateTime month = currentMonth;
+             month >= startMonth;
+             month = month.AddMonths(-1))
+        {
+            DateTime monthEnd = month == currentMonth
+                ? asOfDate
+                : month.AddMonths(1).AddTicks(-1);
+
+            // Undo transactions between this month-end and the
+            // previously calculated balance date.
+            foreach (var transaction in accountTransactions.Where(t =>
+                         t.DateOfTransaction > monthEnd &&
+                         t.DateOfTransaction <= upperBound))
+            {
+                runningBalance -= GetBalanceTransactionDelta(
+                    transaction, account);
+            }
+
+            result.Add(new BalanceChartPoint
+            {
+                Date = monthEnd,
+                Month = month.ToString("MMM yy", CultureInfo.InvariantCulture),
+                Value = Math.Round(runningBalance, 2)
+            });
+
+            upperBound = monthEnd;
+        }
+
+        result = result.OrderBy(p => p.Date).ToList();
+
+        PositionBalancePoints(result);
+
+        return result;
+    }
+
+    // Returns the signed change that a transaction made to this account.
+    // We subtract this value when reconstructing historical balances.
+    private double GetBalanceTransactionDelta(Transaction t, Balance account)
+    {
+        double incomeMultiplier =
+            -Constants.IncomeMultiplier(t.ExpenseType, false);
+
+        double delta = 0;
+
+        if (account.BalanceType == "Loan")
+        {
+            if (t.PaidWithPerson1 == account.Name)
+                delta += t.Person1Amount * incomeMultiplier;
+
+            if (t.PaidWithPerson2 == account.Name)
+                delta += t.Person2Amount * incomeMultiplier;
+
+            if (t.PaidOffPerson1 == account.Name)
+                delta -= t.Person1Amount * incomeMultiplier;
+
+            if (t.PaidOffPerson2 == account.Name)
+                delta -= t.Person2Amount * incomeMultiplier;
+        }
+        else
+        {
+            if (t.PaidWithPerson1 == account.Name)
+                delta -= t.Person1Amount * incomeMultiplier;
+
+            if (t.PaidWithPerson2 == account.Name)
+                delta -= t.Person2Amount * incomeMultiplier;
+
+            if (t.PaidOffPerson1 == account.Name)
+                delta += t.Person1Amount * incomeMultiplier;
+
+            if (t.PaidOffPerson2 == account.Name)
+                delta += t.Person2Amount * incomeMultiplier;
+        }
+
+
+        return delta;
+    }
+
+    private void PositionBalancePoints(List<BalanceChartPoint> points)
+    {
+        if (points.Count == 0)
+            return;
+
+        double min = points.Min(p => p.Value);
+        double max = points.Max(p => p.Value);
+
+        double padding = Math.Max(
+            (max - min) * .15,
+            Math.Max(Math.Abs(max) * .02, 1));
+
+        min -= padding;
+        max += padding;
+
+        double range = max - min;
+
+        for (int i = 0; i < points.Count; i++)
+        {
+            points[i].X = points.Count == 1
+                ? 477.5
+                : 85 + (785.0 * i / (points.Count - 1));
+
+            points[i].Y = 245 -
+                ((points[i].Value - min) / range * 220);
+        }
+    }
+
+    // ---------------------------------------------------------
+    // ORIGINAL SANKEY METHODS
+    // ---------------------------------------------------------
+
     private List<string> GetMonths()
     {
         List<string> AllFoundMonths;
+
         if (SelectedYear == "All")
             AllFoundMonths = IndexRunner.GetMonths();
-
         else
-            AllFoundMonths = IndexRunner.GetMonths(Constants.Transactions.Where(tr => tr.DateOfTransaction.Year.ToString() == SelectedYear).ToList(), false);
+            AllFoundMonths = IndexRunner.GetMonths(
+                Constants.Transactions
+                    .Where(tr => tr.DateOfTransaction.Year.ToString() == SelectedYear)
+                    .ToList(), false);
 
-        AllFoundMonths = AllFoundMonths.Select(x =>
-                                 new { Name = x, Sort = DateTime.ParseExact(x, "MMMM", CultureInfo.InvariantCulture) })
-                                     .OrderBy(x => x.Sort.Month)
-                                     .Select(x => x.Name).ToList();
+        AllFoundMonths = AllFoundMonths
+            .Select(x => new
+            {
+                Name = x,
+                Sort = DateTime.ParseExact(x, "MMMM", CultureInfo.InvariantCulture)
+            })
+            .OrderBy(x => x.Sort.Month)
+            .Select(x => x.Name)
+            .ToList();
 
         return AllFoundMonths;
     }
@@ -191,6 +662,7 @@
     private List<string> GetYears()
     {
         List<string> years = new List<string>();
+
         foreach (var trans in Constants.Transactions)
         {
             if (!years.Contains(trans.DateOfTransaction.Year.ToString()))
@@ -198,6 +670,7 @@
         }
 
         years.Sort((a, b) => b.CompareTo(a));
+
         return years;
     }
 
@@ -206,6 +679,7 @@
         SelectedMonth = "All";
         DrawChartEnter();
     }
+
     public async void DrawChartEnter(bool Reset = false)
     {
         if (Reset)
@@ -214,10 +688,13 @@
             SelectedMonth = Now.ToString("MMMM");
             SelectedYear = Now.Year.ToString();
         }
+
         SelectedLevel = "All";
         DecideDesired();
+
         if (Levels == null || Levels.Count == 0)
             return;
+
         await GetFlows(SelectedMonth, SelectedYear);
     }
 
@@ -226,7 +703,6 @@
         if (string.IsNullOrEmpty(SelectedLevel))
             return;
 
-
         await GetFlows(SelectedMonth, SelectedYear);
     }
 
@@ -234,42 +710,63 @@
     {
         List<Flow> TheFlows = new List<Flow>();
         List<Transaction> DesiredTransactions = new List<Transaction>();
-        Dictionary<string, Transaction> DesiredTransactionsDict = new Dictionary<string, Transaction>();
-        Dictionary<string, Transaction> DictIncome = new Dictionary<string, Transaction>();
 
-        // Get the proper set of transactions -- START
+        Dictionary<string, Transaction> DesiredTransactionsDict = new();
+        Dictionary<string, Transaction> DictIncome = new();
+
+        // Get the proper set of transactions.
         var SelectedDownload = SelectedMonth + " " + SelectedYear;
 
         if (SelectedDownload == "All All")
-            DesiredTransactions = Constants.Transactions.OrderByDescending(t => t.DateOfTransaction).ToList();
+        {
+            DesiredTransactions = Constants.Transactions
+                .OrderByDescending(t => t.DateOfTransaction)
+                .ToList();
+        }
         else
         {
             if (SelectedDownload.Contains("All "))
             {
-                DesiredTransactions = Constants.Transactions.Where(tr => tr.DateOfTransaction.Year.ToString() == SelectedYear).OrderByDescending(t => t.DateOfTransaction).ToList();
+                DesiredTransactions = Constants.Transactions
+                    .Where(tr => tr.DateOfTransaction.Year.ToString() == SelectedYear)
+                    .OrderByDescending(t => t.DateOfTransaction)
+                    .ToList();
             }
             else if (SelectedDownload.Contains(" All"))
-                DesiredTransactions = Constants.Transactions.Where(tr => tr.DateOfTransaction.ToString("MMMM") == SelectedMonth).OrderByDescending(t => t.DateOfTransaction).ToList();
+            {
+                DesiredTransactions = Constants.Transactions
+                    .Where(tr => tr.DateOfTransaction.ToString("MMMM") == SelectedMonth)
+                    .OrderByDescending(t => t.DateOfTransaction)
+                    .ToList();
+            }
             else
-                DesiredTransactions = Constants.Transactions.Where(tr => tr.MonthYear() == SelectedDownload).OrderByDescending(t => t.DateOfTransaction).ToList();
+            {
+                DesiredTransactions = Constants.Transactions
+                    .Where(tr => tr.MonthYear() == SelectedDownload)
+                    .OrderByDescending(t => t.DateOfTransaction)
+                    .ToList();
+            }
         }
 
         if (SelectedLevel != "All")
-            DesiredTransactions = DesiredTransactions.Where(dt => ValidTransaction(dt)).ToList();
-        // Get the proper set of transactions -- END
+            DesiredTransactions = DesiredTransactions
+                .Where(dt => ValidTransaction(dt))
+                .ToList();
 
-        // Sum up all transactions by transaction name
+        // Sum up all transactions by transaction name.
         double threshold = 100;
+
         if (DesiredTransactions.Count < 25)
             threshold = 0;
         else if (DesiredTransactions.Count < 50)
             threshold = 100;
-        // else
-        //     threshold = 400;
 
         Dictionary<string, List<Transaction>> ThresholdAmounts = new();
+
         string TKey;
+
         string[] IgnoreThese = new string[] { "Debt", "Equity", "Transfer" };
+
         foreach (var transact in DesiredTransactions)
         {
             if (IgnoreThese.Contains(transact.ExpenseType))
@@ -292,6 +789,7 @@
             else if (0 < transact.TotalAmount && transact.TotalAmount < threshold)
             {
                 Transaction newT = new(transact);
+
                 if (!ThresholdAmounts.ContainsKey(transact.ExpenseType))
                     ThresholdAmounts[transact.ExpenseType] = new();
 
@@ -311,15 +809,26 @@
         foreach (string key in ThresholdAmounts.Keys)
         {
             Transaction transaction = new(ThresholdAmounts[key][0]);
+
             string plural = ThresholdAmounts[key].Count > 1 ? "s" : "";
-            transaction.Name = $"{ThresholdAmounts[key].Count} '{key}' Item{plural} < {Constants.Pretty(threshold)}";
-            transaction.Person1Amount = ThresholdAmounts[key].Where(t => t.ExpenseType == transaction.ExpenseType).Sum(t => t.Person1Amount);
-            transaction.Person2Amount = ThresholdAmounts[key].Where(t => t.ExpenseType == transaction.ExpenseType).Sum(t => t.Person2Amount);
+
+            transaction.Name =
+                $"{ThresholdAmounts[key].Count} '{key}' Item{plural} < {Constants.Pretty(threshold)}";
+
+            transaction.Person1Amount = ThresholdAmounts[key]
+                .Where(t => t.ExpenseType == transaction.ExpenseType)
+                .Sum(t => t.Person1Amount);
+
+            transaction.Person2Amount = ThresholdAmounts[key]
+                .Where(t => t.ExpenseType == transaction.ExpenseType)
+                .Sum(t => t.Person2Amount);
+
             DesiredTransactionsDict[transaction.Name] = transaction;
         }
 
         nodes = new();
         links = new();
+
         await Task.Delay(100);
 
         double totalT = 0;
@@ -327,7 +836,9 @@
         double Refunds = 0;
 
         nodeIds = new();
+
         Dictionary<string, List<Transaction>> expenseTypeTotals = new();
+
         nodeColors = new();
         nodeCnt = 0;
 
@@ -337,25 +848,36 @@
         foreach (var income in DictIncome.Keys)
         {
             nodeColors[income] = "limegreen";
-            AddNode(income, DictIncome[income].Name, DictIncome[income].TotalAmount);
-            AddLink(income, "Income", DictIncome[income].TotalAmount);
+
+            AddNode(income, DictIncome[income].Name,
+                DictIncome[income].TotalAmount);
+
+            AddLink(income, "Income",
+                DictIncome[income].TotalAmount);
+
             totalI += DictIncome[income].TotalAmount;
         }
 
         foreach (var key in DesiredTransactionsDict.Keys)
         {
             Transaction tempTrans = DesiredTransactionsDict[key];
-            // If transaction totals to 0, remove it
+
+            // If transaction totals to 0, remove it.
             if (tempTrans.TotalAmount == 0)
                 DesiredTransactionsDict.Remove(key);
 
             string SubKey = tempTrans.ExpenseType + "_" + tempTrans.Name;
+
             if (!nodeIds.ContainsKey(SubKey))
             {
                 if (!nodeIds.ContainsKey(tempTrans.ExpenseType))
                 {
-                    nodeColors[tempTrans.ExpenseType] = ColorWheel.RandomInSet("blue");
-                    expenseTypeTotals[tempTrans.ExpenseType] = new() { new(tempTrans) };
+                    nodeColors[tempTrans.ExpenseType] =
+                        ColorWheel.RandomInSet("blue");
+
+                    expenseTypeTotals[tempTrans.ExpenseType] =
+                        new() { new(tempTrans) };
+
                     AddNode(tempTrans.ExpenseType, tempTrans.TotalAmount);
                 }
                 else
@@ -364,7 +886,11 @@
                 }
 
                 nodeColors[SubKey] = ColorWheel.NextColorString();
-                AddNode(SubKey, tempTrans.Name, tempTrans.TotalAmount < 0 ? -tempTrans.TotalAmount : tempTrans.TotalAmount);
+
+                AddNode(SubKey, tempTrans.Name,
+                    tempTrans.TotalAmount < 0
+                        ? -tempTrans.TotalAmount
+                        : tempTrans.TotalAmount);
             }
             else
             {
@@ -373,31 +899,41 @@
 
             if (tempTrans.TotalAmount < 0)
             {
-                AddLink(SubKey, tempTrans.ExpenseType, -tempTrans.TotalAmount);
+                AddLink(SubKey, tempTrans.ExpenseType,
+                    -tempTrans.TotalAmount);
             }
             else
-                AddLink(tempTrans.ExpenseType, SubKey, tempTrans.TotalAmount);
+            {
+                AddLink(tempTrans.ExpenseType, SubKey,
+                    tempTrans.TotalAmount);
+            }
 
             totalT += tempTrans.TotalAmount;
         }
 
         foreach (var ett in expenseTypeTotals.Keys)
         {
-            AddLink("Income", ett, expenseTypeTotals[ett].Sum(ex => ex.TotalAmount));
+            AddLink("Income", ett,
+                expenseTypeTotals[ett].Sum(ex => ex.TotalAmount));
         }
 
-        nodes["Income"].Name = "Income (" + Constants.Pretty(double.Max(totalT, totalI)) + ")";
+        nodes["Income"].Name =
+            "Income (" + Constants.Pretty(double.Max(totalT, totalI)) + ")";
 
         if (totalT > totalI && totalI != 0)
         {
             nodeColors["Overspent"] = ColorWheel.RandomInSet("red");
+
             AddNode("Overspent", totalT - totalI);
+
             AddLink("Overspent", "Income", totalT - totalI);
         }
         else if (totalT < totalI && totalT != 0)
         {
             nodeColors["Savings"] = ColorWheel.RandomInSet("green");
+
             AddNode("Savings", totalI - totalT);
+
             AddLink("Income", "Savings", totalI - totalT);
         }
 
@@ -405,10 +941,16 @@
         {
             double left = 0;
             double right = 0;
+
             if (expenseTypeTotals.ContainsKey(key))
             {
-                left = expenseTypeTotals[key].Where(ex => ex.TotalAmount < 0).Sum(ex => -ex.TotalAmount);
-                right = expenseTypeTotals[key].Where(ex => ex.TotalAmount > 0).Sum(ex => ex.TotalAmount);
+                left = expenseTypeTotals[key]
+                    .Where(ex => ex.TotalAmount < 0)
+                    .Sum(ex => -ex.TotalAmount);
+
+                right = expenseTypeTotals[key]
+                    .Where(ex => ex.TotalAmount > 0)
+                    .Sum(ex => ex.TotalAmount);
 
                 UpdateNode(key, double.Max(left, right));
             }
@@ -416,7 +958,9 @@
 
         TotalIn = totalI;
         TotalOut = totalT - Refunds;
+
         await Task.Delay(100);
+
         StateHasChanged();
     }
 
@@ -428,6 +972,7 @@
             {
                 string from = link.Source.Name;
                 string to = link.Target.Name;
+
                 foreach (string lev in Levels)
                 {
                     if (to.Contains(lev))
@@ -455,6 +1000,7 @@
             if (node != null)
             {
                 string title = node.Name;
+
                 foreach (string lev in Levels)
                 {
                     if (title.Contains(lev))
@@ -468,7 +1014,6 @@
         }
         catch (Exception e) { }
     }
-
 
     private bool ValidTransaction(Transaction dt)
     {
@@ -494,33 +1039,45 @@
 
         if (SelectedYear != "All")
         {
-            // Specific Year
-
+            // Specific year.
             if (SelectedMonth == "All")
-                // All Months
-                DesiredTransactions = Constants.Transactions.Where(tr => tr.DateOfTransaction.Year.ToString() == SelectedYear).OrderByDescending(t => t.DateOfTransaction).ToList();
+            {
+                DesiredTransactions = Constants.Transactions
+                    .Where(tr => tr.DateOfTransaction.Year.ToString() == SelectedYear)
+                    .OrderByDescending(t => t.DateOfTransaction)
+                    .ToList();
+            }
             else
-                // Specific Month
-                DesiredTransactions = Constants.Transactions.Where(tr => tr.MonthYear() == SelectedMonth + " " + SelectedYear).OrderByDescending(t => t.DateOfTransaction).ToList();
+            {
+                DesiredTransactions = Constants.Transactions
+                    .Where(tr => tr.MonthYear() == SelectedMonth + " " + SelectedYear)
+                    .OrderByDescending(t => t.DateOfTransaction)
+                    .ToList();
+            }
         }
         else
         {
-            // All Years
-
+            // All years.
             if (SelectedMonth == "All")
-                // All Months
-                DesiredTransactions = Constants.Transactions.OrderByDescending(t => t.DateOfTransaction).ToList();
+            {
+                DesiredTransactions = Constants.Transactions
+                    .OrderByDescending(t => t.DateOfTransaction)
+                    .ToList();
+            }
             else
-                // Specific Month
-                DesiredTransactions = Constants.Transactions.Where(tr => tr.DateOfTransaction.ToString("MMMM") == SelectedMonth).OrderByDescending(t => t.DateOfTransaction).ToList();
+            {
+                DesiredTransactions = Constants.Transactions
+                    .Where(tr => tr.DateOfTransaction.ToString("MMMM") == SelectedMonth)
+                    .OrderByDescending(t => t.DateOfTransaction)
+                    .ToList();
+            }
         }
 
-
         SelectedLevel = "All";
-
         Levels = new List<string>();
 
-        string[] IgnoreThese = new string[] { "Debt", "Income", "Equity", "Envelope", "Transfer" };
+        string[] IgnoreThese =
+            new string[] { "Debt", "Income", "Equity", "Envelope", "Transfer" };
 
         foreach (var dt in DesiredTransactions)
         {
@@ -532,44 +1089,76 @@
 
         StateHasChanged();
     }
+
     private void AddLink(string from, string to, double val)
     {
-        links.Add(new Link(nodeIds[from], nodeIds[to], val, null, nodeColors[from], nodeColors[to]));
+        links.Add(new Link(
+            nodeIds[from],
+            nodeIds[to],
+            val,
+            null,
+            nodeColors[from],
+            nodeColors[to]));
     }
+
     private void AddNode(string id, string title, double amount)
     {
         AddNode(id, title, amount, nodeColors[id]);
     }
+
     private void AddNode(string id, double amount)
     {
         AddNode(id, amount, nodeColors[id]);
     }
+
     private void AddNode(string id, double amount, string color)
     {
         AddNode(id, id, amount, color);
     }
+
     private void AddNode(string id, string title, double amount, string color)
     {
-        nodes[id] = new Node(nodeCnt, title + " (" + Constants.Pretty(Math.Abs(amount)) + ")", null, color, 1);
+        nodes[id] = new Node(
+            nodeCnt,
+            title + " (" + Constants.Pretty(Math.Abs(amount)) + ")",
+            null,
+            color,
+            1);
+
         nodeIds[id] = nodeCnt;
         nodeCnt++;
     }
+
     private void UpdateNode(string id, double? amount)
     {
         if (amount is null)
             return;
 
         string CurTitle = nodes[id].Name;
+
         if (!string.IsNullOrEmpty(CurTitle))
         {
-            nodes[id] = new Node(nodes[id].Id, id + " (" + Constants.Pretty(amount) + ")", null, nodes[id].Color, 1);
+            nodes[id] = new Node(
+                nodes[id].Id,
+                id + " (" + Constants.Pretty(amount) + ")",
+                null,
+                nodes[id].Color,
+                1);
         }
     }
+
+    private void ToggleBalanceHistory()
+    {
+        ShowingBalanceHistory = !ShowingBalanceHistory;
+        ShowingExpenseHistory = !ShowingBalanceHistory;
+    }
+
     public class CashFlow
     {
         public string Name { get; set; }
         public double In { get; set; }
         public double Out { get; set; }
+
         public CashFlow() { }
     }
 }

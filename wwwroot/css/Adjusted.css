@@ -4,6 +4,15 @@
     src: url('../fonts/IMPRISHA.TTF') format('truetype'), /* Chrome 6+, Firefox 3.6+, IE 9+, Safari 5.1+ */
 }
 
+.balance-chart-dot {
+    transition: r 0.15s ease, stroke-width 0.15s ease;
+}
+
+    .balance-chart-dot:hover {
+        r: 8;
+        stroke-width: 3;
+    }
+
 .desktop-view {
     background-position: center center;
     background-attachment: fixed;
