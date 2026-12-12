@@ -14,13 +14,21 @@
 
 <div class="flex-c" style="overflow-y:auto;align-items:center">
 
-    @* Main view selector *@
-    <div class="flex-r" style="padding:.5em">
-        <span class="@Constants.Options(ShowingBalanceHistory, "sel-span", "unsel-span")" @onclick=ToggleBalanceHistory>Account Balance</span>
-        <span class="@Constants.Options(ShowingExpenseHistory, "sel-span", "unsel-span")" @onclick=ToggleBalanceHistory>Expenses</span>
-    </div>
+    @if (!Loading)
+    {
+        @* Main view selector *@
+        <div class="flex-r" style="padding:.5em">
+            <span class="@Constants.Options(ShowingBalanceHistory, "sel-span", "unsel-span")" @onclick=ToggleBalanceHistory>Account Balance</span>
+            <span class="@Constants.Options(ShowingExpenseHistory, "sel-span", "unsel-span")" @onclick=ToggleBalanceHistory>Expenses</span>
+        </div>
+    }
 
-    @if (ShowingBalanceHistory)
+    @if (Loading)
+    {
+        <h3>Downloading all transactions...</h3>
+        <LoadingDots />
+    }
+    else if (ShowingBalanceHistory)
     {
         @* ACCOUNT BALANCE HISTORY *@
         <div class="flex-c" style="width:95%;max-width:1100px;gap:1em;padding:0 0 1em 0">
@@ -47,11 +55,11 @@
             }
             else
             {
-                <div class="flex-r-100" style="justify-content:space-between;flex-wrap:wrap;gap:.75em">
+                <div class="flex-r-100" style="justify-content:space-between;flex-wrap:wrap;gap:.75em;">
 
                     <div class="flex-c" style="align-items:center;padding:1em;border-radius:10px;
-                                         background-color:@Constants.ColorScheme["ComponentBackground"];
-                                         min-width:11em;border:1px silver solid">
+                                                         background-color:@Constants.ColorScheme["ComponentBackground"];
+                                                         min-width:11em;border:1px silver solid">
                         <span>Current @SelectedBalance.Name</span>
                         <span style="font-size:1.5em;color:@SelectedBalance.HexColor">
                             @Constants.Pretty(SelectedBalance.Value)
@@ -59,8 +67,8 @@
                     </div>
 
                     <div class="flex-c" style="align-items:center;padding:1em;border-radius:10px;
-                                         background-color:@Constants.ColorScheme["ComponentBackground"];
-                                         min-width:11em;border:1px silver solid">
+                                                         background-color:@Constants.ColorScheme["ComponentBackground"];
+                                                         min-width:11em;border:1px silver solid">
                         <span>Change over displayed period</span>
                         <span style="font-size:1.5em;color:@Constants.GoodOrBad((SelectedBalance.BalanceType == "Loan" ? -1 : 1) * BalanceChange)">
                             @Constants.Pretty(BalanceChange)
@@ -72,8 +80,8 @@
                 @if (BalanceChartPoints.Count > 0)
                 {
                     <div style="width:100%;padding:1em 0;
-                                                 background-color:@Constants.ColorScheme["ComponentBackground"];
-                                                 border-radius:12px;overflow-x:auto">
+                                                                         background-color:@Constants.ColorScheme["ComponentBackground"];
+                                                                         border-radius:12px;overflow-x:auto">
 
                         <svg viewBox="0 0 900 340"
                              style="width:100%;min-width:560px;height:auto;display:block"
@@ -189,8 +197,8 @@
             <div class="flex-r-100" style="justify-content:space-between;flex-wrap:wrap;align-content:center">
 
                 <div class="flex-c" style="align-items:center;padding:0 1em;border-radius:10px;
-                                    background-color:@Constants.ColorScheme["ComponentBackground"];
-                                    width:11em;border:1px silver solid;">
+                                                    background-color:@Constants.ColorScheme["ComponentBackground"];
+                                                    width:11em;border:1px silver solid;">
                     <span>Total Income</span>
                     <span style="padding:0;color:@Constants.ColorScheme["IncomeGood"]">
                         @Constants.Pretty(TotalIn)
@@ -198,8 +206,8 @@
                 </div>
 
                 <div class="flex-c" style="align-items:center;padding:0 1em;border-radius:10px;
-                                    background-color:@Constants.ColorScheme["ComponentBackground"];
-                                    width:11em;border:1px silver solid">
+                                                    background-color:@Constants.ColorScheme["ComponentBackground"];
+                                                    width:11em;border:1px silver solid">
                     <span>Total Expenses</span>
                     <span style="padding:0;color:red">
                         @Constants.Pretty(TotalOut)
@@ -207,8 +215,8 @@
                 </div>
 
                 <div class="flex-c" style="align-items:center;padding:0 1em;border-radius:10px;
-                                    background-color:@Constants.ColorScheme["ComponentBackground"];
-                                    width:11em;border:1px silver solid">
+                                                    background-color:@Constants.ColorScheme["ComponentBackground"];
+                                                    width:11em;border:1px silver solid">
                     <span>Total Net</span>
                     <span style="padding:0;color:@Constants.GoodOrBad(TotalIn - TotalOut)">
                         @Constants.Pretty(TotalIn - TotalOut)
@@ -216,8 +224,8 @@
                 </div>
 
                 <div class="flex-c" style="align-items:center;padding:0 1em;border-radius:10px;
-                                    background-color:@Constants.ColorScheme["ComponentBackground"];
-                                    width:11em;border:1px silver solid">
+                                                    background-color:@Constants.ColorScheme["ComponentBackground"];
+                                                    width:11em;border:1px silver solid">
                     <span>Savings Rate</span>
                     <span style="padding:0;color:@Constants.GoodOrBad(TotalIn - TotalOut)">
                         @(Math.Round(TotalIn == 0 ? 0 : (TotalIn - TotalOut) / TotalIn * 100, 1) + "%")
@@ -322,7 +330,6 @@
     private List<string> FoundYears => GetYears();
 
     private List<string> Levels = new List<string>();
-    private List<CashFlow> CashFlows = new List<CashFlow>();
 
     private double TotalIn { get; set; }
     private double TotalOut { get; set; }
@@ -333,6 +340,8 @@
 
     private bool ShowingBalanceHistory { get; set; } = true;
     private bool ShowingExpenseHistory { get; set; }
+
+    private bool Loading { get; set; }
 
     private List<Balance> Accounts = new();
     private string SelectedBalanceId { get; set; }
@@ -409,13 +418,13 @@
     protected override async Task OnInitializedAsync()
     {
         Constants.CurPage = "Chart";
-
+        Loading = true;
         Constants.Transactions = await TransactionRepo.GetTransactionsAsync("ALL");
         // Constants.Transactions = await TransactionRepo.GetTransactionsAsync("ALL");
 
         // Load the accounts used by the balance history chart.
         Accounts = Constants.Balances;
-        SelectedBalanceId = Accounts.FirstOrDefault()?.Id;
+        SelectedBalanceId = Accounts.OrderBy(b => b.Name).FirstOrDefault()?.Id;
 
         RebuildBalanceChart();
 
@@ -446,6 +455,8 @@
         SelectedYear = latestDate.Year.ToString();
         SelectedLevel = "All";
 
+        Loading = false;
+        await Task.Delay(100);
         DecideDesired();
         DrawChart();
     }
@@ -1151,14 +1162,5 @@
     {
         ShowingBalanceHistory = !ShowingBalanceHistory;
         ShowingExpenseHistory = !ShowingBalanceHistory;
-    }
-
-    public class CashFlow
-    {
-        public string Name { get; set; }
-        public double In { get; set; }
-        public double Out { get; set; }
-
-        public CashFlow() { }
     }
 }
