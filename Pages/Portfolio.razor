@@ -105,16 +105,9 @@ else
                     }
                 </div>
                 <div style="width: auto; height:fit-content; max-height:80vh; overflow: auto; position: relative;border: solid gray 1px;padding:0">
-                    <div>
-                        <span class="oi oi-reload" aria-hidden="true" style="float:right; margin:.2vw; cursor:pointer" @onclick=Reload></span>
-                        <label style="font-size:.8vw;margin:2.5px 0 0 0;float:right;padding:0 .2vw;"><i>@("Refreshed at " + RefreshTime)</i></label>
+                    <div class="flex-r-100">
+                        <label style="font-size:.8vw;margin:2.5px 0 0 0;padding:0 .2vw;"><i>(Refreshed daily)</i></label>
                     </div>
-                    @if (Constants.Token == "DEMO")
-                    {
-                        <div class="flex-r" style="width:100%;">
-                            <label style="font-size:.8vw;margin:2.5px 0 0 0;float:right;padding:0 .2vw;"><i>(Refresh disabled in DEMO mode)</i></label>
-                        </div>
-                    }
                     <br />
                     <br />
                     @if (TotalOption != null && TotalOption.Count > 0)
@@ -262,16 +255,9 @@ else
             </div>
             <br />
             <div style="width: auto; height:fit-content; max-height:80vh; overflow: auto; position: relative;border: solid gray 1px;padding:0">
-                <div>
-                    <span class="oi oi-reload" aria-hidden="true" style="float:right; margin:.5vw; cursor:pointer" @onclick=Reload></span>
-                    <label style="font-size:2.5vw;margin:.75vw .2vw 0 0;float:right;padding:0 .2vw;"><i>@("Refreshed at " + RefreshTime)</i></label>
+                <div class="flex-r-100">
+                    <label style="font-size:2.5vw;margin:.75vw .2vw 0 0;padding:0 .2vw;"><i>(Refreshed daily)</i></label>
                 </div>
-                @if (Constants.Token == "DEMO")
-                {
-                    <div class="flex-r" style="width:100%;">
-                        <label style="font-size:2.5vw;margin:2.5px 0 0 0;float:right;padding:0 .2vw;"><i>(Refresh disabled in DEMO mode)</i></label>
-                    </div>
-                }
                 <br />
                 <br />
                 @if (TotalOption != null && TotalOption.Count > 0)
@@ -337,7 +323,6 @@ else
     public List<Security> TotalETF => Securities.Where(sec => sec.SecType.ToUpper() == "ETF").ToList();
     public List<Security> TotalOption => Securities.Where(sec => sec.SecType.ToUpper() == "CALL" || sec.SecType.ToUpper() == "PUT").ToList();
     public List<Security> TotalCrypto => Securities.Where(sec => sec.SecType.ToUpper() == "CRYPTO").ToList();
-    public string RefreshTime;
     private bool NoInvestments;
     public double AccountValue => AccountSecurities.Sum(acs => acs.Value) + SelectedBalance.Value;
     public double TotalCostBasis => AccountSecurities.Sum(ac => ac.AvgCost * ac.NumShares) + SelectedBalance.Value;
@@ -348,7 +333,7 @@ else
         if (Constants.TIER_LEVEL <= Tier.BASIC_TIER)
             NavMan.NavigateTo("home");
 
-        Securities = SecurityRepo.GetSecurities();
+        Securities = new(Constants.Securities);
         InvestmentAccounts = Constants.Balances.Where(bal => bal.BalanceType.ToUpper() == "STOCKS").ToList();
 
         NoInvestments = InvestmentAccounts == null || InvestmentAccounts.Count == 0;
@@ -366,7 +351,6 @@ else
         }
 
         AccountSecurities = Securities.Where(sec => sec.BalanceFrom == SelectedBalance.Id).ToList();
-        RefreshTime = DateTime.Now.ToString();
         Constants.SecuritiesChanged += SecuritiesUpdated;
     }
     private double Difference(Security security)
@@ -392,9 +376,9 @@ else
         StateHasChanged();
     }
 
-    private void UpdateEverything()
+    private async void UpdateEverything()
     {
-        Securities = SecurityRepo.GetSecurities();
+        Securities = await SecurityRepo.GetSecuritiesAsync();
         InvestmentAccounts = Constants.Balances.Where(bal => bal.BalanceType.ToUpper() == "STOCKS").ToList();
         AccountSecurities = Securities.Where(sec => sec.BalanceFrom == SelectedBalance.Id).ToList();
         Reload();
@@ -405,8 +389,6 @@ else
         @if (Constants.Token == "DEMO")
             return;
 
-        Securities = SecurityRepo.GetSecurities();
-        RefreshTime = DateTime.Now.ToString();
         Constants.Securities = Securities;
         SelectedBalance = Constants.Balances.FirstOrDefault(b => b.Id == SelectedBalance.Id);
     }
@@ -444,7 +426,6 @@ else
     {
         Securities = new List<Security>(Constants.Securities);
         AccountSecurities = Securities.Where(sec => sec.BalanceFrom == SelectedBalance.Id).ToList();
-        RefreshTime = DateTime.Now.ToString();
 
         Constants.Balances = await BalanceRepo.GetBalancesAsync();
         SelectedBalance = Constants.Balances.FirstOrDefault(b => b.Id == SelectedBalance.Id);

@@ -34,16 +34,6 @@ namespace BetterBudgetWeb.Repo
 
             return await CallAPI("GET", string.Format(baseURI, "BLACKAPPELA", "STOCK"));
         }
-        public static List<Security> GetSecurities()
-        {
-            if (Constants.Token == "DEMO")
-                return Constants.Securities;
-
-            Task.Run(async () => await GetSecuritiesAsync());
-            if (Securities == null)
-                Securities = new List<Security>();
-            return Securities;
-        }
         public static async Task<List<Security>> AddOrUpdateAsync(Security small)
         {
             if (Constants.Token == "DEMO")

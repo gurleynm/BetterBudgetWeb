@@ -170,7 +170,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        AllSecurities = SecurityRepo.GetSecurities();
+        AllSecurities = await SecurityRepo.GetSecuritiesAsync();
         Securities = AllSecurities.Where(sec => sec.BalanceFrom == selectedBalance.Id).ToList();
     }
 
