@@ -524,7 +524,7 @@
             oldestTransactionDate.Month, 1);
 
         // Maximum 12 months, including the current month.
-        DateTime twelveMonthStart = currentMonth.AddMonths(-11);
+        DateTime twelveMonthStart = currentMonth.AddMonths(-12);
 
         // Do not show months before the available transaction history.
         DateTime startMonth = oldestTransactionMonth > twelveMonthStart
